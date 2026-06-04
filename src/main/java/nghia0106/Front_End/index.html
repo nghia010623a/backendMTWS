@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Test Login JWT</title>
+</head>
+<body>
+    <h2>Đăng nhập</h2>
+
+    <form id="loginForm">
+        <div>
+            <label>Username:</label><br>
+            <input type="text" id="username" required>
+        </div>
+        <br>
+        <div>
+            <label>Password:</label><br>
+            <input type="password" id="password" required>
+        </div>
+        <br>
+        <button type="submit">Login</button>
+    </form>
+
+    <h3>Kết quả:</h3>
+    <pre id="result"></pre>
+
+    <script>
+        const form = document.getElementById("loginForm");
+
+        form.addEventListener("submit", async (e) => {
+            e.preventDefault();
+
+            const username = document.getElementById("username").value;
+            const password = document.getElementById("password").value;
+
+            try {
+                const response = await fetch("http://localhost:8080/test/checkLogin", {
+                    method: "POST",
+                    credentials: "include", /* 3 giá trị của credentials
+                                            Giá trị	Ý nghĩa
+                                            "omit"	❌ Không gửi cookie (mặc định)
+                                            "same-origin"	Chỉ gửi cookie nếu cùng origin
+                                            "include"	✅ Luôn gửi cookie kể cả cross-origin */
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        username: username,
+                        password: password
+                    })
+                });
+
+                const data = await response.text();
+
+                
+                    localStorage.setItem("accessToken", data);
+               
+               
+            } catch (err) {
+                document.getElementById("result").textContent = err;
+            }
+        });
+    </script>
+</body>
+</html>
