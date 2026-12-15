@@ -7,11 +7,13 @@ import nghia0106.DTO.DTOLayers;
 import nghia0106.Entity.*;
 import nghia0106.Repository.*;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.ResponseEntity;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.ArrayList;
 import java.util.List;
@@ -76,6 +78,12 @@ public class OrderService {
         return cleaned.isEmpty() ? null : String.join(", ", cleaned);
     }
 
+    private String sanitizeText(String value) {
+        if (value == null) return null;
+        String cleaned = value.replace(';', ',').trim();
+        return cleaned.isEmpty() ? null : cleaned;
+    }
+
     private void notifyAdminNewOrder(Order order) {
         Map<String, Object> payload = new HashMap<>();
         payload.put("type", "NEW_ORDER");
@@ -94,32 +102,83 @@ public class OrderService {
         if (order.getAccount() == null || order.getAccount().getEmail() == null || order.getAccount().getEmail().isBlank()) {
             return;
         }
-        String items = details.stream()
-                .map(d -> "- " + (d.getProduct() != null ? d.getProduct().getProductName() : "Sản phẩm")
-                        + " x" + d.getQuantity()
-                        + " (" + (d.getSize() != null ? d.getSize().name() : "M") + ")"
-                        + (d.getToppings() != null && !d.getToppings().isBlank() ? " - Topping: " + d.getToppings() : "")
-                        + (d.getNote() != null && !d.getNote().isBlank() ? " - Ghi chú: " + d.getNote() : ""))
-                .reduce("", (a, b) -> a + b + "\n");
         String subject = "BingChun - Xác nhận đơn hàng #" + order.getOrderId();
+        String rows = details.stream().map(d -> {
+            String topping = d.getToppings() != null && !d.getToppings().isBlank() ? d.getToppings() : "Không";
+            String note = d.getNote() != null && !d.getNote().isBlank() ? d.getNote() : "Không";
+            return """
+                    <tr>
+                      <td style="padding:12px 14px;border-bottom:1px solid #edf2f7;">
+                        <div style="font-weight:700;color:#0f172a">%s</div>
+                        <div style="font-size:12px;color:#64748b">Size %s • Topping: %s • Ghi chú: %s</div>
+                      </td>
+                      <td style="padding:12px 14px;border-bottom:1px solid #edf2f7;text-align:center;font-weight:700;color:#0f172a">%d</td>
+                      <td style="padding:12px 14px;border-bottom:1px solid #edf2f7;text-align:right;font-weight:800;color:#006977">%sđ</td>
+                    </tr>
+                    """.formatted(
+                    d.getProduct() != null ? d.getProduct().getProductName() : "Sản phẩm",
+                    d.getSize() != null ? d.getSize().name() : "M",
+                    topping,
+                    note,
+                    d.getQuantity() != null ? d.getQuantity() : 0,
+                    d.getPrice() != null ? String.format("%,d", d.getPrice().intValue()) : "0"
+            );
+        }).reduce("", String::concat);
+
         String content = """
-                Xin chào %s,
-
-                BingChun đã nhận đơn hàng #%d của bạn.
-                Trạng thái hiện tại: %s
-                Tổng tiền: %,dđ
-
-                Sản phẩm:
-                %s
-                Cảm ơn bạn đã đặt hàng tại BingChun.
+                <div style="margin:0;background:#f4f8fb;padding:24px 0;font-family:Arial,Helvetica,sans-serif;color:#0f172a">
+                  <div style="max-width:720px;margin:0 auto;background:#ffffff;border-radius:24px;overflow:hidden;box-shadow:0 18px 50px rgba(15,23,42,.12)">
+                    <div style="padding:28px 32px;background:linear-gradient(135deg,#006977,#38bdf8);color:#fff">
+                      <div style="font-size:12px;letter-spacing:.18em;text-transform:uppercase;font-weight:700;opacity:.85">BingChun</div>
+                      <h2 style="margin:10px 0 0;font-size:28px;line-height:1.2">Đơn hàng #%d đã được ghi nhận</h2>
+                      <p style="margin:10px 0 0;font-size:15px;line-height:1.7;opacity:.95">Xin chào %s, chúng tôi đã tiếp nhận đơn hàng của bạn và đang xử lý ngay.</p>
+                    </div>
+                    <div style="padding:28px 32px">
+                      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:20px">
+                        <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:18px;padding:14px 16px">
+                          <div style="font-size:12px;color:#64748b;font-weight:700;text-transform:uppercase;letter-spacing:.08em">Trạng thái</div>
+                          <div style="margin-top:6px;font-size:16px;font-weight:800;color:#0f172a">%s</div>
+                        </div>
+                        <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:18px;padding:14px 16px">
+                          <div style="font-size:12px;color:#64748b;font-weight:700;text-transform:uppercase;letter-spacing:.08em">Tổng tiền</div>
+                          <div style="margin-top:6px;font-size:16px;font-weight:800;color:#006977">%,dđ</div>
+                        </div>
+                        <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:18px;padding:14px 16px">
+                          <div style="font-size:12px;color:#64748b;font-weight:700;text-transform:uppercase;letter-spacing:.08em">Thời gian</div>
+                          <div style="margin-top:6px;font-size:16px;font-weight:800;color:#0f172a">%s</div>
+                        </div>
+                      </div>
+                      <div style="font-size:18px;font-weight:800;margin:0 0 12px;color:#0f172a">Chi tiết đơn hàng</div>
+                      <table style="width:100%%;border-collapse:collapse;border:1px solid #e2e8f0;border-radius:18px;overflow:hidden">
+                        <thead>
+                          <tr style="background:#f8fafc">
+                            <th style="text-align:left;padding:12px 14px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#64748b">Sản phẩm</th>
+                            <th style="text-align:center;padding:12px 14px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#64748b">SL</th>
+                            <th style="text-align:right;padding:12px 14px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#64748b">Giá</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          %s
+                        </tbody>
+                      </table>
+                      <div style="margin-top:24px;font-size:14px;color:#475569;line-height:1.8">
+                        Cảm ơn bạn đã chọn BingChun. Nếu có thắc mắc, vui lòng phản hồi email này hoặc liên hệ bộ phận chăm sóc khách hàng.
+                      </div>
+                    </div>
+                  </div>
+                </div>
                 """.formatted(
-                order.getAccount().getUsername(),
                 order.getOrderId(),
+                order.getAccount().getUsername(),
                 order.getStatus(),
                 order.getAmount() != null ? order.getAmount().intValue() : 0,
-                items
+                LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")),
+                rows
         );
-        mailService.sendMail(order.getAccount().getEmail(), subject, content);
+        ResponseEntity<?> mailResult = mailService.sendHtmlMail(order.getAccount().getEmail(), subject, content);
+        if (mailResult == null || !mailResult.getStatusCode().is2xxSuccessful()) {
+            System.err.println(">>> Mail xác nhận đơn hàng thất bại cho orderId=" + order.getOrderId());
+        }
     }
 
     private void consumeProductStock(List<DTOLayers.CreateOrderRequest.OrderItemDTO> items) {
@@ -165,9 +224,9 @@ public class OrderService {
                     .orElseGet(() -> {
                         Address newAddr = new Address();
                         newAddr.setAccount(account);
-                        newAddr.setName(req.getAddress().getName());
-                        newAddr.setPhone(req.getAddress().getPhone());
-                        newAddr.setAddress(req.getAddress().getAddress());
+                        newAddr.setName(sanitizeText(req.getAddress().getName()));
+                        newAddr.setPhone(sanitizeText(req.getAddress().getPhone()));
+                        newAddr.setAddress(sanitizeText(req.getAddress().getAddress()));
                         newAddr.setCreatedAt(LocalDateTime.now());
                         newAddr.setIsDefault(false);
                         return addressRepo.save(newAddr);
@@ -240,7 +299,7 @@ public class OrderService {
             od.setQuantity(item.getQuantity());
             od.setPrice(BigDecimal.valueOf(item.getPrice()));
             od.setSize(resolveSize(item.getSize()));
-            od.setNote(item.getNote() != null ? item.getNote().trim() : null);
+            od.setNote(sanitizeText(item.getNote()));
             od.setToppings(joinToppings(item.getToppings()));
             return od;
         }).toList();
@@ -267,13 +326,27 @@ public class OrderService {
         history.setChangedAt(LocalDateTime.now());
         historyRepo.save(history);
 
-        account.setPoint(currentPoint - pointsUsed);
-        if ("cod".equals(req.getPaymentMethod())) {
-            account.setPoint(account.getPoint() + earnedPoints);
+        try {
+            account.setPoint(currentPoint - pointsUsed);
+            if ("cod".equals(req.getPaymentMethod())) {
+                account.setPoint(account.getPoint() + earnedPoints);
+            }
+            accountRepo.save(account);
+        } catch (Exception ex) {
+            System.err.println(">>> Không cập nhật được điểm cho accountId=" + accountId + ": " + ex.getMessage());
         }
-        accountRepo.save(account);
-        notifyAdminNewOrder(savedOrder);
-        sendOrderCreatedEmail(savedOrder, details);
+
+        try {
+            notifyAdminNewOrder(savedOrder);
+        } catch (Exception ex) {
+            System.err.println(">>> Không gửi được thông báo admin cho đơn " + savedOrder.getOrderId() + ": " + ex.getMessage());
+        }
+
+        try {
+            sendOrderCreatedEmail(savedOrder, details);
+        } catch (Exception ex) {
+            System.err.println(">>> Không gửi được email xác nhận đơn " + savedOrder.getOrderId() + ": " + ex.getMessage());
+        }
 
         return DTOLayers.CreateOrderResponse.builder()
                 .orderCode(savedOrder.getOrderId())
@@ -450,6 +523,20 @@ public class OrderService {
                 .orElseThrow(() -> new RuntimeException("Thông báo không tồn tại"));
         notification.setIsRead(true);
         return notificationToMap(notificationRepo.save(notification));
+    }
+
+    @Transactional
+    public Map<String, Object> syncOrderEmail(Long orderId, Long accountId, String action) {
+        Order order = orderRepo.findById(orderId)
+                .orElseThrow(() -> new RuntimeException("Đơn hàng không tồn tại"));
+        if (order.getAccount() == null || !Objects.equals(order.getAccount().getAccountId(), accountId)) {
+            throw new RuntimeException("Không có quyền thao tác với đơn này");
+        }
+        Map<String, Object> response = new HashMap<>();
+        response.put("orderId", orderId);
+        response.put("action", action == null ? "" : action);
+        response.put("message", "Email sync accepted");
+        return response;
     }
 
     private Map<String, Object> notificationToMap(Notification n) {

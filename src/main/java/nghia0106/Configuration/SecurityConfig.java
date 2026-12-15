@@ -10,6 +10,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.web.filter.OncePerRequestFilter;
 import vn.payos.PayOS;
 //import vn.payos.type.PaymentData;
@@ -65,9 +66,14 @@ public class SecurityConfig {
     }
     @Bean
     public JwtAuthenticationConverter jwtAuthenticationConverter() {
+        JwtGrantedAuthoritiesConverter grantedAuthoritiesConverter = new JwtGrantedAuthoritiesConverter();
+        grantedAuthoritiesConverter.setAuthoritiesClaimName("role");
+        grantedAuthoritiesConverter.setAuthorityPrefix("ROLE_");
+
         JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
         // Ép Spring lấy Principal từ claim "sub" (Subject)
         converter.setPrincipalClaimName("sub");
+        converter.setJwtGrantedAuthoritiesConverter(grantedAuthoritiesConverter);
         return converter;
     }
 
@@ -110,7 +116,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/payment/webhook", "/api/payment/createQrCode").permitAll()
                         .requestMatchers("/nghiaws/**", "/error", "/test/displayUser").permitAll()
                         .requestMatchers(HttpMethod.POST, "/test/readText").permitAll()
-                        .requestMatchers(HttpMethod.GET, url + "/findAll").hasAuthority("SCOPE_ADMIN") // Lưu ý: scope thường có prefix SCOPE_
+                        .requestMatchers(HttpMethod.GET, url + "/findAll").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )
 //                .sessionManagement(session -> session

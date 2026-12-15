@@ -8,6 +8,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
@@ -19,6 +20,7 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api")
+@PreAuthorize("hasRole('MANAGER')")
 public class AdminController {
 
     private final AdminService adminService;
@@ -85,28 +87,33 @@ public class AdminController {
     }
 
     // ==================== ACCOUNTS ====================
+    @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/accounts")
     public ResponseEntity<List<Map<String, Object>>> getAccounts(
             @RequestParam(required = false) Boolean active) {
         return ResponseEntity.ok(adminService.getAccounts(active));
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/accounts/{id}")
     public ResponseEntity<Map<String, Object>> getAccount(@PathVariable Long id) {
         return ResponseEntity.ok(adminService.getAccountById(id));
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping("/accounts")
     public ResponseEntity<Map<String, Object>> createAccount(@RequestBody DtoRequest.CreateAccountRequest req) {
         return ResponseEntity.ok(adminService.createAccount(req));
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @PatchMapping("/accounts/{id}")
     public ResponseEntity<Map<String, Object>> updateAccount(@PathVariable Long id,
                                                              @RequestBody DtoRequest.UpdateAccountRequest req) {
         return ResponseEntity.ok(adminService.updateAccount(id, req));
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @DeleteMapping("/accounts/{id}")
     public ResponseEntity<Void> deleteAccount(@PathVariable Long id) {
         adminService.deleteAccount(id);
@@ -320,12 +327,14 @@ public class AdminController {
     }
 
     // ==================== AUDIT LOGS ====================
+    @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/logs")
     public ResponseEntity<List<Map<String, Object>>> getLogs() {
         return ResponseEntity.ok(adminService.getAuditLogs());
     }
 
     // ==================== AUTH ====================
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     @PostMapping("/auth/logout")
     public ResponseEntity<Void> logout() {
         // Việc logout có thể chỉ là xóa session/cookie phía client; ở đây chỉ trả về thành công

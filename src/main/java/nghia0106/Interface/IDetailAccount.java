@@ -7,4 +7,5 @@ public interface IDetailAccount {
     String getImage();
     String getDob();
     Integer getPoint();
+    String getRole();
 }

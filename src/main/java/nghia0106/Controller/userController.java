@@ -88,7 +88,7 @@ public class userController {
 //    }
     @Autowired
 userCart userCart;
-@PostMapping("/cart")
+    @PostMapping("/cart")
 
 public ResponseEntity addCart(@AuthenticationPrincipal Jwt jwt,@RequestBody cartDTO cartDTO) {
 
@@ -96,6 +96,11 @@ public ResponseEntity addCart(@AuthenticationPrincipal Jwt jwt,@RequestBody cart
     return userCart.addCart(id,cartDTO);
 
 //        return UserService.addCart();
+    }
+    @PutMapping("/cart/updateQuantity")
+    public ResponseEntity updateQuantity(@AuthenticationPrincipal Jwt jwt, @RequestBody cartDTO cartDTO) {
+        String id = jwt.getClaim("accountId");
+        return userCart.updateQuantity(id, cartDTO);
     }
     @GetMapping("/cart")
 

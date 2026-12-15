@@ -32,10 +32,21 @@ public interface userCartRepo extends JpaRepository<UserCart,Long> {
             value = "INSERT INTO detailCart(cart_id, product_id, quantity)\n" +
                     "values(:cartId,:productId,:quantity)\n" +
                     "ON DUPLICATE KEY UPDATE\n" +
-                    "quantity = quantity + 1; ",
+                    "quantity = quantity + VALUES(quantity); ",
             nativeQuery = true
     )
     void insertDetailCart(Long productId,Long cartId,Integer quantity);
+
+    @Modifying
+    @Transactional
+    @Query(
+            value = "INSERT INTO detailCart(cart_id, product_id, quantity)\n" +
+                    "values(:cartId,:productId,:quantity)\n" +
+                    "ON DUPLICATE KEY UPDATE\n" +
+                    "quantity = VALUES(quantity); ",
+            nativeQuery = true
+    )
+    void setDetailCartQuantity(Long productId, Long cartId, Integer quantity);
 
 
     @Query(

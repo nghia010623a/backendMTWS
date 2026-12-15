@@ -16,7 +16,9 @@ import java.util.Optional;
 
 public interface accountRepo extends JpaRepository<Account,Long> {
     @Query(
-            value = "select password,image,email,username,            account_id AS accountId ,isUpdateProfile AS isUpdateProfile from accounts where username=:indentity or email=:indentity",
+            value = "select password,image,email,username,            account_id AS accountId ,isUpdateProfile AS isUpdateProfile from accounts where (username=:indentity or email=:indentity)\n" +
+                    "and isActive=true;\n" +
+                    "\n",
             nativeQuery = true
     )
     IAccountDTO checkLogin(String indentity);
@@ -56,8 +58,9 @@ public interface accountRepo extends JpaRepository<Account,Long> {
     );
     @Query(
             value = """
-                    SELECT a.username, a.email, a.point, a.image, addr.phone AS phonenum
+                    SELECT a.username, a.email, a.point, a.image, addr.phone AS phonenum, r.role_name AS role
                     FROM accounts a
+                    LEFT JOIN roles r ON r.role_id = a.role_id
                     LEFT JOIN address addr ON addr.account_id = a.account_id AND addr.isDefault = true
                     WHERE a.username = :username OR a.email = :username
                     LIMIT 1

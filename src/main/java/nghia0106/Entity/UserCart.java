@@ -9,6 +9,7 @@ import lombok.Data;
 public class UserCart {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "cart_id")
     private Long cartId;
 
     @ManyToOne(fetch = FetchType.LAZY)

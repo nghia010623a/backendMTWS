@@ -1,6 +1,7 @@
 package nghia0106.Service;
 
 import jakarta.transaction.Transactional;
+import nghia0106.Configuration.SqlInjectionGuard;
 import nghia0106.DTO.DtoRequest;
 import nghia0106.DTO.DtoRequest.*;
 import nghia0106.DTO.DtoResponse;
@@ -55,6 +56,7 @@ public class AdminService {
     private final notificationRepo notifRepo;
     private final roleRepo roleRepo;
     private final SimpMessagingTemplate messagingTemplate;
+    private final SqlInjectionGuard sqlInjectionGuard;
     private final userMailservice mailService;
 
     public AdminService(accountRepo accountRepo, productRepo productRepo,
@@ -67,6 +69,7 @@ public class AdminService {
                         ProductAdvisorService productAdvisorService,
                         notificationRepo notifRepo,
                         roleRepo roleRepo, SimpMessagingTemplate messagingTemplate,
+                        SqlInjectionGuard sqlInjectionGuard,
                         userMailservice mailService) {
         this.accountRepo = accountRepo;
         this.productRepo = productRepo;
@@ -84,6 +87,7 @@ public class AdminService {
         this.notifRepo = notifRepo;
         this.roleRepo = roleRepo;
         this.messagingTemplate = messagingTemplate;
+        this.sqlInjectionGuard = sqlInjectionGuard;
         this.mailService = mailService;
     }
 
@@ -449,36 +453,92 @@ public class AdminService {
                 + ": " + row.getOrDefault("quantity", 0) + " ly, "
                 + row.getOrDefault("revenue", 0) + "đ").collect(Collectors.joining("\n"));
 
-        String subject = "BingChun - Bao cao doanh thu " + mode + " (" + anchorDate + ")";
+        String subject = "BingChun - Báo cáo doanh thu " + mode + " (" + anchorDate + ")";
+        String timeRows = ((List<String>) report.getOrDefault("labels", List.of())).stream()
+                .map(label -> {
+                    int idx = ((List<String>) report.getOrDefault("labels", List.of())).indexOf(label);
+                    double value = idx >= 0 && idx < values.size() ? values.get(idx) : 0;
+                    return """
+                            <tr>
+                              <td style="padding:12px 14px;border-bottom:1px solid #e2e8f0">%s</td>
+                              <td style="padding:12px 14px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:700;color:#006977">%,.0fđ</td>
+                            </tr>
+                            """.formatted(label, value);
+                }).collect(Collectors.joining());
+        String productRows = products.isEmpty()
+                ? """
+                  <tr><td colspan="3" style="padding:18px;text-align:center;color:#64748b">Không có sản phẩm phát sinh doanh thu.</td></tr>
+                  """
+                : products.stream().map(row -> """
+                        <tr>
+                          <td style="padding:12px 14px;border-bottom:1px solid #e2e8f0">%s</td>
+                          <td style="padding:12px 14px;border-bottom:1px solid #e2e8f0;text-align:center;font-weight:700">%s</td>
+                          <td style="padding:12px 14px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:700;color:#006977">%sđ</td>
+                        </tr>
+                        """.formatted(
+                        String.valueOf(row.getOrDefault("productName", "")),
+                        String.valueOf(row.getOrDefault("quantity", 0)),
+                        String.valueOf(row.getOrDefault("revenue", 0))
+                )).collect(Collectors.joining());
         String content = """
-                Bao cao doanh thu BingChun
-
-                Chu ky: %s
-                Tu: %s
-                Den: %s
-                Tong doanh thu: %,dđ
-                So don hang: %d
-
-                Theo moc thoi gian:
-                %s
-
-                Theo san pham:
-                %s
+                <div style="margin:0;background:#f4f8fb;padding:24px 0;font-family:Arial,Helvetica,sans-serif;color:#0f172a">
+                  <div style="max-width:760px;margin:0 auto;background:#fff;border-radius:24px;overflow:hidden;box-shadow:0 18px 50px rgba(15,23,42,.12)">
+                    <div style="padding:28px 32px;background:linear-gradient(135deg,#006977,#38bdf8);color:#fff">
+                      <div style="font-size:12px;letter-spacing:.18em;text-transform:uppercase;font-weight:700;opacity:.85">BingChun Report</div>
+                      <h2 style="margin:10px 0 0;font-size:28px;line-height:1.2">Báo cáo doanh thu %s</h2>
+                      <p style="margin:10px 0 0;font-size:15px;line-height:1.7;opacity:.95">Chu kỳ %s, từ %s đến %s.</p>
+                    </div>
+                    <div style="padding:28px 32px">
+                      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:20px">
+                        <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:18px;padding:14px 16px">
+                          <div style="font-size:12px;color:#64748b;font-weight:700;text-transform:uppercase;letter-spacing:.08em">Tổng doanh thu</div>
+                          <div style="margin-top:6px;font-size:16px;font-weight:800;color:#006977">%,dđ</div>
+                        </div>
+                        <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:18px;padding:14px 16px">
+                          <div style="font-size:12px;color:#64748b;font-weight:700;text-transform:uppercase;letter-spacing:.08em">Số đơn hàng</div>
+                          <div style="margin-top:6px;font-size:16px;font-weight:800;color:#0f172a">%d</div>
+                        </div>
+                        <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:18px;padding:14px 16px">
+                          <div style="font-size:12px;color:#64748b;font-weight:700;text-transform:uppercase;letter-spacing:.08em">Ngày gửi</div>
+                          <div style="margin-top:6px;font-size:16px;font-weight:800;color:#0f172a">%s</div>
+                        </div>
+                      </div>
+                      <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px">
+                        <div>
+                          <div style="font-size:18px;font-weight:800;margin:0 0 12px;color:#0f172a">Theo mốc thời gian</div>
+                          <table style="width:100%%;border-collapse:collapse;border:1px solid #e2e8f0;border-radius:18px;overflow:hidden">
+                            <thead><tr style="background:#f8fafc"><th style="text-align:left;padding:12px 14px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#64748b">Mốc</th><th style="text-align:right;padding:12px 14px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#64748b">Doanh thu</th></tr></thead>
+                            <tbody>%s</tbody>
+                          </table>
+                        </div>
+                        <div>
+                          <div style="font-size:18px;font-weight:800;margin:0 0 12px;color:#0f172a">Theo sản phẩm</div>
+                          <table style="width:100%%;border-collapse:collapse;border:1px solid #e2e8f0;border-radius:18px;overflow:hidden">
+                            <thead><tr style="background:#f8fafc"><th style="text-align:left;padding:12px 14px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#64748b">Sản phẩm</th><th style="text-align:center;padding:12px 14px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#64748b">SL</th><th style="text-align:right;padding:12px 14px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#64748b">Doanh thu</th></tr></thead>
+                            <tbody>%s</tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
                 """.formatted(
+                mode,
                 mode,
                 from,
                 to,
                 ((Number) report.getOrDefault("totalRevenue", 0)).intValue(),
                 ((Number) report.getOrDefault("orderCount", 0)).intValue(),
-                lines,
-                productLines
+                anchorDate.toString(),
+                timeRows,
+                productRows
         );
 
         List<Account> admins = accountRepo.findByRole_RoleNameIgnoreCase("ADMIN");
         int sent = 0;
         for (Account admin : admins) {
             if (admin.getEmail() != null && !admin.getEmail().isBlank()) {
-                mailService.sendMail(admin.getEmail(), subject, content);
+                mailService.sendHtmlMail(admin.getEmail(), subject, content);
                 sent++;
             }
         }
@@ -625,14 +685,27 @@ public class AdminService {
         return map;
     }
 
+    private Role resolveRole(String roleInput) {
+        String normalized = roleInput == null ? "USER" : roleInput.trim();
+        if (normalized.isEmpty() || "Khách hàng".equalsIgnoreCase(normalized) || "USER".equalsIgnoreCase(normalized)) {
+            normalized = "USER";
+        } else if ("Quản lý".equalsIgnoreCase(normalized) || "Nhân viên".equalsIgnoreCase(normalized) || "MANAGER".equalsIgnoreCase(normalized)) {
+            normalized = "MANAGER";
+        } else if ("Admin".equalsIgnoreCase(normalized) || "ADMIN".equalsIgnoreCase(normalized)) {
+            normalized = "ADMIN";
+        }
+        String finalRole = normalized;
+        return roleRepo.findByRoleNameIgnoreCase(finalRole)
+                .orElseThrow(() -> new IllegalArgumentException("Vai trò không hợp lệ: " + finalRole));
+    }
+
     @Transactional
     public Map<String, Object> createAccount(CreateAccountRequest req) {
         Account account = new Account();
         account.setUsername(req.username());
         account.setEmail(req.email());
         account.setPassword(req.password());
-        Role role = roleRepo.findByRoleName(req.role() != null ? req.role() : "Khách hàng")
-                .orElseThrow();
+        Role role = resolveRole(req.role());
         account.setRole(role);
         account.setCreateAt(LocalDateTime.now());
         account.setIsActive(true);
@@ -648,8 +721,7 @@ public class AdminService {
         if (req.email() != null) a.setEmail(req.email());
         if (req.point() != null) a.setPoint(req.point());
         if (req.role() != null) {
-            Role role = roleRepo.findByRoleName(req.role()).orElseThrow();
-            a.setRole(role);
+            a.setRole(resolveRole(req.role()));
         }
         accountRepo.save(a);
         auditLogService.log("Cập nhật tài khoản ID " + id);
@@ -659,6 +731,9 @@ public class AdminService {
 
     // ==================== PRODUCTS ====================
     public List<DtoResponse.ProductResponse> getProducts(String search) {
+        if (sqlInjectionGuard.isSuspicious(search)) {
+            throw new IllegalArgumentException("Từ khóa tìm kiếm không hợp lệ");
+        }
         List<Product> products;
         if (search != null && !search.isEmpty()) {
             products = productRepo.findByProductNameContainingIgnoreCase(search);
@@ -817,14 +892,38 @@ public class AdminService {
             if ("confirmed".equalsIgnoreCase(status)
                     && order.getAccount().getEmail() != null
                     && !order.getAccount().getEmail().isBlank()) {
-                mailService.sendMail(
+                String mailHtml = """
+                        <div style="margin:0;background:#f4f8fb;padding:24px 0;font-family:Arial,Helvetica,sans-serif;color:#0f172a">
+                          <div style="max-width:680px;margin:0 auto;background:#fff;border-radius:24px;overflow:hidden;box-shadow:0 18px 50px rgba(15,23,42,.12)">
+                            <div style="padding:28px 32px;background:linear-gradient(135deg,#006977,#38bdf8);color:#fff">
+                              <div style="font-size:12px;letter-spacing:.18em;text-transform:uppercase;font-weight:700;opacity:.85">BingChun</div>
+                              <h2 style="margin:10px 0 0;font-size:28px;line-height:1.2">Đơn hàng #%d đã được xác nhận</h2>
+                            </div>
+                            <div style="padding:28px 32px">
+                              <p style="font-size:15px;line-height:1.8;color:#475569;margin:0 0 18px">Xin chào %s, đơn hàng của bạn đã được chúng tôi xác nhận và đang được chuẩn bị.</p>
+                              <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:12px">
+                                <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:18px;padding:14px 16px">
+                                  <div style="font-size:12px;color:#64748b;font-weight:700;text-transform:uppercase;letter-spacing:.08em">Mã đơn</div>
+                                  <div style="margin-top:6px;font-size:16px;font-weight:800;color:#0f172a">#%d</div>
+                                </div>
+                                <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:18px;padding:14px 16px">
+                                  <div style="font-size:12px;color:#64748b;font-weight:700;text-transform:uppercase;letter-spacing:.08em">Tổng tiền</div>
+                                  <div style="margin-top:6px;font-size:16px;font-weight:800;color:#006977">%,dđ</div>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                        """.formatted(
+                        order.getOrderId(),
+                        order.getAccount().getUsername(),
+                        order.getOrderId(),
+                        order.getAmount() != null ? order.getAmount().intValue() : 0
+                );
+                mailService.sendHtmlMail(
                         order.getAccount().getEmail(),
                         "BingChun - Đơn hàng #" + order.getOrderId() + " đã được xác nhận",
-                        "Xin chào " + order.getAccount().getUsername()
-                                + ",\n\nĐơn hàng #" + order.getOrderId()
-                                + " của bạn đã được BingChun xác nhận.\n"
-                                + "Tổng tiền: " + (order.getAmount() != null ? order.getAmount().intValue() : 0) + "đ\n\n"
-                                + "Cảm ơn bạn đã đặt hàng tại BingChun."
+                        mailHtml
                 );
             }
         }

@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import nghia0106.DTO.Request.ReceiveInf;
 import nghia0106.DTO.Request.accountDTO;
+import nghia0106.Configuration.SqlInjectionGuard;
 import nghia0106.Interface.IAccountDTO;
 import nghia0106.JWT.Token;
 import nghia0106.Repository.accountRepo;
@@ -32,11 +33,18 @@ public class loginService {
     accountRepo accountRepo;
     @Autowired
     CaptchaService captchaService;
+    @Autowired
+    SqlInjectionGuard sqlInjectionGuard;
     public ResponseEntity checkLogin(accountDTO dto, HttpServletResponse response)
     {
         if (!captchaService.verify(dto.getCaptchaId(), dto.getCaptchaAnswer())) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                     .body(Map.of("message", "Mã captcha không đúng hoặc đã hết hạn"));
+        }
+
+        if (sqlInjectionGuard.isSuspicious(dto.getIdentifier())) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(Map.of("message", "Dữ liệu đăng nhập không hợp lệ"));
         }
 
         IAccountDTO accountDTO=accountRepo.checkLogin(dto.getIdentifier());
@@ -64,7 +72,7 @@ public class loginService {
         else
         {
 
-            if(role.equals("ADMIN"))
+            if(role.equals("ADMIN") || role.equals("MANAGER"))
             {
                 ResponseCookie cookie = ResponseCookie.from("refreshToken", refreshToken)
                         .httpOnly(true)

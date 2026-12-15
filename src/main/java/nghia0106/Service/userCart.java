@@ -33,7 +33,7 @@ public class userCart {
     public ResponseEntity updateQuantity(String accountId, cartDTO cartDTO)
     {
         Long cartId = cartRepo.findCartId(Long.parseLong(accountId));
-        cartRepo.insertDetailCart(cartDTO.getProductId(),cartId,cartDTO.getQuantity());
+        cartRepo.setDetailCartQuantity(cartDTO.getProductId(), cartId, cartDTO.getQuantity());
         return ResponseEntity.status(HttpStatus.OK).body("OK");
     }
     public ResponseEntity deleteInCart(String accountId,String productId)

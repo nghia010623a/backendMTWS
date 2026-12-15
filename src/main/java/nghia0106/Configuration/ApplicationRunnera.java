@@ -22,10 +22,20 @@ public class ApplicationRunnera {
     ApplicationRunner createAdmin(@Autowired accountRepo database, @Autowired AuthenticPassword encrypt,@Autowired roleRepo roleRepo)
     {
         return args -> {
-           
+            if (roleRepo.findByRoleNameIgnoreCase("USER").isEmpty()) {
+                roleRepo.save(new Role(0, "USER"));
+            }
+            if (roleRepo.findByRoleNameIgnoreCase("ADMIN").isEmpty()) {
+                roleRepo.save(new Role(1, "ADMIN"));
+            }
+            if (roleRepo.findByRoleNameIgnoreCase("MANAGER").isEmpty()) {
+                roleRepo.save(new Role(2, "MANAGER"));
+            }
+
             if(database.checkAdminExist("admin")<1)
             {
-                Role role = roleRepo.getReferenceById(1L);
+                Role role = roleRepo.findByRoleNameIgnoreCase("ADMIN")
+                        .orElseGet(() -> roleRepo.getReferenceById(1L));
                 Account account = Account.builder()
                         .username("admin")
                         .password("nghia0106")

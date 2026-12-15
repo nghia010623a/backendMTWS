@@ -77,4 +77,14 @@ public class OrderController {
         Long accountId = Long.parseLong(jwt.getClaim("accountId").toString());
         return ResponseEntity.ok(orderService.markNotificationAsRead(notificationId, accountId));
     }
+
+    @PostMapping("/orders/{orderId}/emails/{action}")
+    public ResponseEntity<Map<String, Object>> syncOrderEmail(
+            @PathVariable Long orderId,
+            @PathVariable String action,
+            @AuthenticationPrincipal Jwt jwt) {
+        Long accountId = Long.parseLong(jwt.getClaim("accountId").toString());
+        Map<String, Object> result = orderService.syncOrderEmail(orderId, accountId, action);
+        return ResponseEntity.ok(result);
+    }
 }

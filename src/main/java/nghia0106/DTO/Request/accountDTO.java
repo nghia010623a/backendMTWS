@@ -1,6 +1,7 @@
 package nghia0106.DTO.Request;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.persistence.Column;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
@@ -21,8 +22,12 @@ public class accountDTO {
      Long accountId;
     int isDefault;
     String phone;
-     String username;
+    String username;
     @NotBlank(message = "Vui lòng nhập email hoặc tên đăng nhập")
+    @Pattern(
+            regexp = "^[A-Za-z0-9@._+\\-]{3,100}$",
+            message = "Tài khoản/email không hợp lệ"
+    )
     String identifier;
     @NotBlank(message = "Vui lòng nhập mật khẩu")
     String password;
